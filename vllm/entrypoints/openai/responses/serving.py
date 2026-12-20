@@ -784,6 +784,7 @@ class OpenAIServingResponses(GenerateBaseServing):
                         request,
                         tokenizer,
                     ),
+                    include_reasoning=request.include_reasoning,
                 )
                 if next_streamed is not None and next_streamed[0] is msg:
                     reuse_streamed_item_ids(items, next_streamed[1])
@@ -1336,13 +1337,22 @@ class OpenAIServingResponses(GenerateBaseServing):
                         )
                         state.pending_logprobs = []
                     for event in emit_content_delta_events(
-                        segment, state, ctx.function_tool_names, delta_logprobs
+                        segment,
+                        state,
+                        ctx.function_tool_names,
+                        delta_logprobs,
+                        include_reasoning=request.include_reasoning,
                     ):
                         yield _increment_sequence_number_and_return(event)
 
                 elif completed_message := segment.completed_message:
                     done_items: list[ResponseOutputItem] = []
                     # TODO: Fix browser emitted as MCP calls
+                    is_skipped_reasoning = (
+                        completed_message.channel == "analysis"
+                        and completed_message.recipient is None
+                        and not request.include_reasoning
+                    )
                     for event in emit_previous_item_done_events(
                         completed_message,
                         state,
@@ -1352,6 +1362,7 @@ class OpenAIServingResponses(GenerateBaseServing):
                             request,
                             tokenizer,
                         ),
+                        include_reasoning=request.include_reasoning,
                     ):
                         if isinstance(event, ResponseOutputItemDoneEvent):
                             done_items.append(event.item)
@@ -1366,7 +1377,8 @@ class OpenAIServingResponses(GenerateBaseServing):
                     ctx.streamed_items_by_message.append(
                         (completed_message, done_items)
                     )
-                    state.reset_for_new_item()
+                    if not is_skipped_reasoning:
+                        state.reset_for_new_item()
 
     async def responses_stream_generator(
         self,

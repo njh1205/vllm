@@ -582,6 +582,7 @@ def emit_content_delta_events(
     state: StreamingState,
     function_tool_names: frozenset[str] | None = None,
     logprobs: list[response_output_text.Logprob] | None = None,
+    include_reasoning: bool = True,
 ) -> list[StreamingResponsesResponse]:
     """Emit events for content delta streaming based on channel type.
 
@@ -600,6 +601,8 @@ def emit_content_delta_events(
         # are both user-visible text.
         return emit_text_delta_events(delta, state, logprobs)
     elif channel == "analysis" and recipient is None:
+        if not include_reasoning:
+            return []
         return emit_reasoning_delta_events(delta, state)
     elif recipient is not None:
         fn_names = function_tool_names
@@ -621,6 +624,7 @@ def emit_previous_item_done_events(
     state: StreamingState,
     function_tool_names: frozenset[str] | None = None,
     logprobs: list[response_output_text.Logprob] | None = None,
+    include_reasoning: bool = True,
 ) -> list[StreamingResponsesResponse]:
     """Emit done events for the previous item when expecting a new start.
 
@@ -648,6 +652,8 @@ def emit_previous_item_done_events(
         ):
             return emit_mcp_completion_events(previous_item.recipient, text, state)
     elif previous_item.channel == "analysis":
+        if not include_reasoning:
+            return []
         return emit_reasoning_done_events(text, state)
     elif previous_item.channel in ("commentary", "final"):
         # Preambles (commentary with no recipient) and final messages

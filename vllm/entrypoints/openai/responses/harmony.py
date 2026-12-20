@@ -438,9 +438,12 @@ def _parse_message_no_recipient(
     message: Message,
     incomplete: bool = False,
     logprobs: list[Logprob] | None = None,
+    include_reasoning: bool = True,
 ) -> list[ResponseOutputItem]:
     """Parse a Harmony message with no recipient based on its channel."""
     if message.channel == "analysis":
+        if not include_reasoning:
+            return []
         return _parse_reasoning(message)
 
     if message.channel in ("commentary", "final"):
@@ -462,6 +465,7 @@ def harmony_to_response_output(
     function_tool_names: frozenset[str],
     incomplete: bool = False,
     logprobs: list[Logprob] | None = None,
+    include_reasoning: bool = True,
 ) -> list[ResponseOutputItem]:
     """Parse a Harmony message into a list of output response items.
 
@@ -490,7 +494,8 @@ def harmony_to_response_output(
 
         # Built-in MCP tools (python, browser, container)
         elif recipient in BUILTIN_TOOL_TO_MCP_SERVER_LABEL:
-            output_items.extend(_parse_reasoning(message))
+            if include_reasoning:
+                output_items.extend(_parse_reasoning(message))
 
         # All other recipients are MCP calls
         else:
@@ -502,7 +507,10 @@ def harmony_to_response_output(
     else:
         output_items.extend(
             _parse_message_no_recipient(
-                message, incomplete=incomplete, logprobs=logprobs
+                message,
+                incomplete=incomplete,
+                logprobs=logprobs,
+                include_reasoning=include_reasoning,
             )
         )
 

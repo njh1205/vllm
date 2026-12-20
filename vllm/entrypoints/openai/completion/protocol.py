@@ -307,9 +307,20 @@ class CompletionRequest(OpenAIBaseModel):
     _retain_echo_offsets: bool = PrivateAttr(default=False)
 
     def build_tok_params(self, model_config: ModelConfig) -> TokenizeParams:
+        # Echo-only completions (echo=True, max_tokens=0) still need one output
+        # token: to_sampling_params() forces max_tokens=1 for them, so the
+        # auto-truncation must reserve that slot or the prompt is kept at the
+        # full context length and the request is rejected with HTTP 400.
+        # Beam search is excluded: it goes through to_beam_search_params(),
+        # which does not force a minimum output token.
+        max_output_tokens = (
+            1
+            if self.echo and self.max_tokens == 0 and not self.use_beam_search
+            else self.max_tokens or 0
+        )
         return TokenizeParams(
             max_total_tokens=model_config.max_model_len,
-            max_output_tokens=self.max_tokens or 0,
+            max_output_tokens=max_output_tokens,
             truncate_prompt_tokens=self.truncate_prompt_tokens,
             truncation_side=self.truncation_side,
             add_special_tokens=self.add_special_tokens,
